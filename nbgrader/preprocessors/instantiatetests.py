@@ -406,6 +406,11 @@ class InstantiateTests(NbGraderPreprocessor):
             instantiated_test = template.render(snippet=snippet)
             # run the instantiated template code
             test_value = self._execute_code_snippet(instantiated_test)
+            if test_value is None:
+                raise ValueError(
+                    f"The kernel did not return a text/plain result for the autotest snippet '{snippet}' "
+                    f"when running the test code: {instantiated_test}"
+                )
             instantiated_tests.append(instantiated_test)
             test_values.append(test_value)
 
@@ -427,7 +432,9 @@ class InstantiateTests(NbGraderPreprocessor):
             #stream = getattr(sys, content["name"])
             #stream.write(content["text"])
         elif msg_type in ("display_data", "update_display_data", "execute_result"):
-            self.execute_result = self.sanitizer(content["data"]["text/plain"])
+            # rich output (e.g. HTML) does not always come with a text/plain version
+            if "text/plain" in content["data"]:
+                self.execute_result = self.sanitizer(content["data"]["text/plain"])
         elif msg_type == "error":
             self.log.error("Runtime error from the kernel: \n%s\n%s\n%s", content['ename'], content['evalue'], content['traceback'])
             raise CellExecutionError(content['traceback'], content['ename'], content['evalue'])

@@ -196,6 +196,52 @@ class TestInstantiateTests(BaseTestPreprocessor):
         with pytest.raises(Exception):
             nb, resources = preprocessor.preprocess(nb, resources)
 
+    # test that output without a text/plain entry in a regular cell doesn't stop the tests from being generated
+    def test_display_without_text_plain(self, preprocessor):
+        sol_cell = create_autotest_solution_cell()
+        sol_cell.source = dedent("""
+            from IPython.display import display
+            answer = 7
+            display({'text/html': '<b>hello</b>'}, raw=True)
+            """)
+        test_cell = create_autotest_test_cell()
+        test_cell.source = "display({'text/html': '<b>hello</b>'}, raw=True)\n### AUTOTEST answer"
+        test_cell.metadata['nbgrader'] = {'grade': True}
+        nb = new_notebook()
+        nb.metadata['kernelspec'] = {
+            "name": "python3"
+        }
+        nb.cells.append(sol_cell)
+        nb.cells.append(test_cell)
+        resources = {
+            'metadata': {'path': 'nbgrader/docs/source/user_guide/'}
+        }
+        nb, resources = preprocessor.preprocess(nb, resources)
+        assert 'assert str(answer) == """7"""' in nb['cells'][1]['source']
+
+    # test that an error is thrown when the kernel doesn't return a value for a test
+    def test_error_autotest_no_result(self, preprocessor, tmp_path):
+        with open('nbgrader/docs/source/user_guide/autotests.yml', 'r') as f:
+            templates = f.read()
+        # printed text is not a result, so there is no value to compare against
+        templates = templates.replace('normalize: "str({{snippet}})"', 'normalize: "print({{snippet}})"')
+        (tmp_path / 'autotests.yml').write_text(templates)
+
+        sol_cell = create_autotest_solution_cell()
+        test_cell = create_autotest_test_cell()
+        test_cell.metadata['nbgrader'] = {'grade': True}
+        nb = new_notebook()
+        nb.metadata['kernelspec'] = {
+            "name": "python3"
+        }
+        nb.cells.append(sol_cell)
+        nb.cells.append(test_cell)
+        resources = {
+            'metadata': {'path': str(tmp_path)}
+        }
+        with pytest.raises(ValueError, match="did not return a text/plain result .* 'answer'"):
+            nb, resources = preprocessor.preprocess(nb, resources)
+
     # test the code generated for some basic types; ensure correct solution gives success, a few wrong solutions give
     # failures
     def test_int_autotest(self, preprocessor):
