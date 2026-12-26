@@ -22,6 +22,7 @@ test("submission shortcuts distinguish shifted punctuation from a literal period
 
   for (const [key, keyCode, shiftKey, expected] of [
     [".", 59, true, "control-."], // French AZERTY: Shift + semicolon
+    [".", 190, true, "control-shift-."], // Recognized legacy key code
     [",", 188, false, "control-,"],
     [".", 190, false, "control-."],
     [">", 190, true, "control-shift-."],
