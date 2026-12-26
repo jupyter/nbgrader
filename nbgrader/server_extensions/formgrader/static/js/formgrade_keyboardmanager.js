@@ -56,8 +56,14 @@ KeyboardManager.prototype.makeSelectorHandler = function (selector) {
     var that = this;
     return function (e) {
         var keycode = that.keycode_to_key[e.which];
+        var shift = e.shiftKey;
+        // Some layouts need Shift to type the punctuation itself (e.g. French AZERTY).
+        if (!keycode && (e.key === '.' || e.key === ',')) {
+            keycode = e.key;
+            shift = false;
+        }
         if (keycode) {
-            var handler = that.handlers[selector][that.constructKeybinding(keycode, e.ctrlKey, e.shiftKey)];
+            var handler = that.handlers[selector][that.constructKeybinding(keycode, e.ctrlKey, shift)];
             if (handler) {
                 handler(e);
             }
