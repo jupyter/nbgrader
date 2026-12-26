@@ -120,19 +120,27 @@ want to set the following config options in your students'
 
 .. code:: python
 
-    from nbgrader.auth JupyterHubAuthPlugin
+    from nbgrader.auth import JupyterHubAuthPlugin
+
     c = get_config()
     c.Exchange.path_includes_course = True
     c.Authenticator.plugin_class = JupyterHubAuthPlugin
 
-The first option (``Exchange.path_includes_course``) will tell the transfer
-apps (i.e. ``nbgrader fetch_assignment``, ``nbgrader submit``, and ``nbgrader
-list``) to assume that the paths for assignments include the course name, such
-as ``./course101/ps1`` rather than just ``./ps1`` (which is the default). Then,
-when using the "Assignment List" extension, students will be able to switch
-between different classes.
+With the default filesystem exchange, ``Exchange.path_includes_course``
+controls where students work on assignments. By default it is ``False``,
+so fetching ``ps1`` from either of two courses uses the same local directory,
+``./ps1``. Setting it to ``True`` gives each course a separate directory,
+such as ``./course101/ps1`` and ``./course102/ps1``. Fetch and submit use
+the same layout under ``Exchange.assignment_dir`` (default ``.``).
 
-The second option (``Authenticator.plugin_class``) tells nbgrader to ask JupyterHub which courses the student is enrolled in. It does require a bit more setup than simply editing the ``nbgrader_config.py`` file, however. Please see :ref:`jupyterhub-auth` for details.
+``Exchange.root`` controls the shared exchange directory. It defaults to
+``/usr/local/share/nbgrader/exchange``. The exchange already separates
+courses there, so enabling ``path_includes_course`` does not require
+changing ``root``.
+
+Setting ``Authenticator.plugin_class`` to ``JupyterHubAuthPlugin`` tells nbgrader
+to ask JupyterHub which courses the student is enrolled in. See
+:ref:`jupyterhub-auth` for the additional setup steps.
 
 Is nbgrader compatible with Windows/Mac/Linux?
 ----------------------------------------------
