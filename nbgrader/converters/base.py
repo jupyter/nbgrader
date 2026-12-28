@@ -160,9 +160,11 @@ class BaseConverter(LoggingConfigurable):
     def init_notebooks(self) -> None:
         self.assignments = {}
         self.notebooks = []
-        assignment_glob = self._format_source(self.coursedir.assignment_id, self.coursedir.student_id)
+        # Treat brackets in assignment names literally while preserving * and ? patterns.
+        assignment_id = self.coursedir.assignment_id.replace("[", "[[]")
+        assignment_glob = self._format_source(assignment_id, self.coursedir.student_id)
         for assignment in glob.glob(assignment_glob):
-            notebook_glob = os.path.join(assignment, self.coursedir.notebook_id + ".ipynb")
+            notebook_glob = os.path.join(glob.escape(assignment), self.coursedir.notebook_id + ".ipynb")
             found = glob.glob(notebook_glob)
             if len(found) == 0:
                 self.log.warning("No notebooks were matched by '%s'", notebook_glob)

@@ -40,6 +40,16 @@ class TestNbGraderGenerateAssignment(BaseTestApp):
         # The default is now to create missing assignments (formerly --create)
         run_nbgrader(["generate_assignment", "ps1", "--debug"])
 
+    def test_literal_assignment_brackets(self, course_dir, temp_cwd):
+        """Brackets in an assignment name must not select a different assignment."""
+        for name in ("123 [abc]", "123 a"):
+            self._empty_notebook(join(course_dir, "source", name, "foo.ipynb"))
+
+        run_nbgrader(["generate_assignment", "123 [abc]"])
+
+        assert os.path.isfile(join(course_dir, "release", "123 [abc]", "foo.ipynb"))
+        assert not os.path.exists(join(course_dir, "release", "123 a"))
+
     def test_single_file(self, course_dir, temp_cwd):
         """Can a single file be assigned?"""
         self._empty_notebook(join(course_dir, 'source', 'ps1', 'foo.ipynb'))
