@@ -35,11 +35,9 @@ export async function requestAPI<T>(
     throw new ServerConnection.NetworkError(error as TypeError);
   }
 
-  const data = await response.json();
-
   if (!response.ok) {
-    throw new ServerConnection.ResponseError(response, data.message);
+    throw await ServerConnection.ResponseError.create(response);
   }
 
-  return data;
+  return response.json();
 }

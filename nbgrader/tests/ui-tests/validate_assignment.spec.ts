@@ -144,6 +144,26 @@ test("Validation failure", async ({ page, tmpPath }) => {
   await closeErrorModal(page);
 });
 
+test("Validation shows the HTTP status for an HTML error page", async ({ page, tmpPath }) => {
+  if (isNotebook) {
+    await page.goto(`notebooks/${tmpPath}/submitted-unchanged.ipynb`);
+  } else {
+    await page.notebook.open("submitted-unchanged.ipynb");
+    await page.notebook.activate("submitted-unchanged.ipynb");
+  }
+
+  await page.route(/\/assignments\/validate(?:\?|$)/, route => route.fulfill({
+    status: 504,
+    contentType: "text/html",
+    body: "<html>Gateway Timeout</html>"
+  }));
+  await page.locator("jp-button.validate-button").click();
+  await waitForErrorModal(page);
+  const message = await page.locator(".nbgrader-ErrorDialog").innerText();
+  await closeErrorModal(page);
+  expect(message).toContain("504");
+});
+
 /*
  * Test validation with grade cell changed
  */
