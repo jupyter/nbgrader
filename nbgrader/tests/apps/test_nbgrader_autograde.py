@@ -698,6 +698,38 @@ class TestNbGraderAutograde(BaseTestApp):
         assert os.path.isfile(join(course_dir, "autograded", "foo", "ps1", "side-effect.txt"))
         assert not os.path.isfile(join(course_dir, "submitted", "foo", "ps1", "side-effect.txt"))
 
+    @pytest.mark.parametrize("mode", ["new", "force", "newer"])
+    def test_renamed_notebook_preserves_submission(self, db, course_dir, mode):
+        existing = mode != "new"
+        self._empty_notebook(join(course_dir, "source", "ps1", "p1.ipynb"))
+        run_nbgrader(["generate_assignment", "ps1", "--db", db])
+        output = join(course_dir, "autograded", "foo", "ps1", "p1.ipynb")
+        with Gradebook(db) as gb:
+            gb.add_student("foo")
+            if existing:
+                previous = gb.add_submission("ps1", "foo", timestamp="2020-01-01 12:00:00").timestamp
+                self._make_file(output, "previous result")
+                self._make_file(join(os.path.dirname(output), "timestamp.txt"), "2020-01-01 12:00:00")
+
+        submitted = join(course_dir, "submitted", "foo", "ps1")
+        self._empty_notebook(join(submitted, "renamed.ipynb"))
+        self._make_file(join(submitted, "timestamp.txt"), "2020-02-01 12:00:00")
+        args = ["autograde", "ps1", "--db", db]
+        if mode == "force":
+            args.append("--force")
+        log = run_nbgrader(args, retcode=1)
+
+        with Gradebook(db) as gb:
+            if existing:
+                assert gb.find_submission("ps1", "foo").timestamp == previous
+                with open(output) as f:
+                    assert f.read() == "previous result"
+            else:
+                with pytest.raises(MissingEntry):
+                    gb.find_submission("ps1", "foo")
+        assert "renamed.ipynb" in log
+        assert "Expected notebook filenames: p1.ipynb" in log
+
     def test_skip_extra_notebooks(self, db, course_dir):
         run_nbgrader(["db", "assignment", "add", "ps1", "--db", db, "--duedate",
                       "2015-02-02 14:58:23.948203 America/Los_Angeles"])

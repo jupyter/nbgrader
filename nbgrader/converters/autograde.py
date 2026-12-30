@@ -71,6 +71,35 @@ class Autograde(BaseConverter):
 
     preprocessors = List([])
 
+    def _validate_notebooks(self, assignment_id: str) -> None:
+        # make sure the assignment exists
+        with Gradebook(self.coursedir.db_url, self.coursedir.course_id) as gb:
+            try:
+                assignment = gb.find_assignment(assignment_id)
+            except MissingEntry:
+                msg = "No assignment with ID '%s' exists in the database" % assignment_id
+                self.log.error(msg)
+                raise NbGraderException(msg)
+
+            expected = {notebook.name + ".ipynb" for notebook in assignment.notebooks}
+
+        matched = []
+        for path in self.notebooks:
+            if os.path.basename(path) in expected:
+                matched.append(path)
+            else:
+                self.log.warning("Skipping unknown notebook: %s", path)
+
+        if not matched:
+            if expected:
+                msg = ("No submitted notebook matches the gradebook. Check for renamed files. "
+                       "Expected notebook filenames: " + ", ".join(sorted(expected)))
+            else:
+                msg = "No notebooks found, did you forget to run 'nbgrader generate_assignment'?"
+            self.log.error(msg)
+            raise NbGraderException(msg)
+        self.notebooks = matched
+
     def init_assignment(self, assignment_id: str, student_id: str) -> None:
         super(Autograde, self).init_assignment(assignment_id, student_id)
         # try to get the student from the database, and throw an error if it
@@ -92,15 +121,6 @@ class Autograde(BaseConverter):
                     msg = "No student with ID '%s' exists in the database" % student_id
                     self.log.error(msg)
                     raise NbGraderException(msg)
-
-        # make sure the assignment exists
-        with Gradebook(self.coursedir.db_url, self.coursedir.course_id) as gb:
-            try:
-                gb.find_assignment(assignment_id)
-            except MissingEntry:
-                msg = "No assignment with ID '%s' exists in the database" % assignment_id
-                self.log.error(msg)
-                raise NbGraderException(msg)
 
         # try to read in a timestamp from file
         src_path = self._format_source(assignment_id, student_id)
@@ -134,24 +154,6 @@ class Autograde(BaseConverter):
                 os.remove(dest)
             self.log.info("Copying %s -> %s", filename, dest)
             shutil.copy(filename, dest)
-
-        # ignore notebooks that aren't in the database
-        notebooks = []
-        with Gradebook(self.coursedir.db_url, self.coursedir.course_id) as gb:
-            for notebook in self.notebooks:
-                notebook_id = os.path.splitext(os.path.basename(notebook))[0]
-                try:
-                    gb.find_notebook(notebook_id, assignment_id)
-                except MissingEntry:
-                    self.log.warning("Skipping unknown notebook: %s", notebook)
-                    continue
-                else:
-                    notebooks.append(notebook)
-        self.notebooks = notebooks
-        if len(self.notebooks) == 0:
-            msg = "No notebooks found, did you forget to run 'nbgrader generate_assignment'?"
-            self.log.error(msg)
-            raise NbGraderException(msg)
 
         # check for missing notebooks and give them a score of zero if they
         # do not exist
