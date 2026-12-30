@@ -219,6 +219,9 @@ class BaseConverter(LoggingConfigurable):
         # write out the results
         self.writer.write(output, resources, notebook_name=resources['unique_key'])
 
+    def _validate_notebooks(self, assignment_id: str) -> None:
+        """Check selected notebooks before replacing any previous output."""
+
     def init_destination(self, assignment_id: str, student_id: str) -> bool:
         """Initialize the destination for an assignment. Returns whether the
         assignment should actually be processed or not (i.e. whether the
@@ -235,6 +238,7 @@ class BaseConverter(LoggingConfigurable):
         # the destination doesn't exist, so we haven't processed it
         if self.coursedir.notebook_id == "*":
             if not os.path.exists(dest):
+                self._validate_notebooks(assignment_id)
                 return True
         else:
             # if any of the notebooks don't exist, then we want to process them
@@ -242,10 +246,12 @@ class BaseConverter(LoggingConfigurable):
                 filename = os.path.splitext(os.path.basename(notebook))[0] + self.exporter.file_extension
                 path = os.path.join(dest, filename)
                 if not os.path.exists(path):
+                    self._validate_notebooks(assignment_id)
                     return True
 
         # if we have specified --force, then always remove existing stuff
         if self.force:
+            self._validate_notebooks(assignment_id)
             if self.coursedir.notebook_id == "*":
                 self.log.warning("Removing existing assignment: {}".format(dest))
                 rmtree(dest)
@@ -265,6 +271,7 @@ class BaseConverter(LoggingConfigurable):
         # if --force hasn't been specified, but the source assignment is newer,
         # then we want to overwrite it
         if new_timestamp is not None and old_timestamp is not None and new_timestamp > old_timestamp:
+            self._validate_notebooks(assignment_id)
             if self.coursedir.notebook_id == "*":
                 self.log.warning("Updating existing assignment: {}".format(dest))
                 rmtree(dest)
@@ -348,6 +355,9 @@ class BaseConverter(LoggingConfigurable):
         errors = []
 
         def _handle_failure(gd: typing.Dict[str, str]) -> None:
+            # Validation can fail before we have touched an earlier result.
+            if not destination_initialized:
+                return
             dest = os.path.normpath(self._format_dest(gd['assignment_id'], gd['student_id']))
             if self.coursedir.notebook_id == "*":
                 if os.path.exists(dest):
@@ -374,12 +384,14 @@ class BaseConverter(LoggingConfigurable):
                 raise NbGraderException(msg)
             gd = m.groupdict()
 
+            destination_initialized = False
             try:
                 # determine whether we actually even want to process this submission
                 should_process = self.init_destination(gd['assignment_id'], gd['student_id'])
                 if not should_process:
                     continue
 
+                destination_initialized = True
                 self.run_pre_convert_hook()
 
                 # initialize the destination
