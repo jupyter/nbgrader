@@ -3,7 +3,7 @@ import sys
 from os.path import join, exists, isfile
 import pytest
 
-from ...utils import notebook_hash
+from ...utils import notebook_hash, make_unique_key
 from .. import run_nbgrader
 from .base import BaseTestApp
 from .conftest import notwindows
@@ -47,6 +47,30 @@ class TestNbGraderReleaseFeedback(BaseTestApp):
         assert exists(join(exchange, "abc101", "feedback", "{}.html".format(nb_hash)))
         # release feedback should overwrite without error
         run_nbgrader(["release_feedback", "ps1", "--Exchange.root={}".format(exchange), '--course', 'abc101'])
+
+    @notwindows
+    def test_no_submission_secret(self, db, course_dir, exchange):
+        """Feedback for a submission made before submission_secret.txt
+        existed is released with the legacy notebook hash that
+        fetch_feedback looks for, instead of failing."""
+        run_nbgrader(["db", "assignment", "add", "ps1", "--db", db, "--duedate",
+                      "2015-02-02 14:58:23.948203 America/Los_Angeles"])
+        run_nbgrader(["db", "student", "add", "foo", "--db", db])
+        self._copy_file(join("files", "submitted-unchanged.ipynb"), join(course_dir, "source", "ps1", "p1.ipynb"))
+        run_nbgrader(["assign", "ps1", "--db", db])
+        nb_path = join(course_dir, "submitted", "foo", "ps1", "p1.ipynb")
+        self._copy_file(join("files", "submitted-unchanged.ipynb"), nb_path)
+        self._copy_file(join("files", "timestamp.txt"), join(course_dir, "submitted", "foo", "ps1", "timestamp.txt"))
+        # deliberately no submission_secret.txt: an old submission
+        with open(join(course_dir, "submitted", "foo", "ps1", "timestamp.txt")) as fh:
+            timestamp = fh.read().strip()
+
+        run_nbgrader(["autograde", "ps1", "--db", db])
+        run_nbgrader(["generate_feedback", "ps1", "--db", db])
+        run_nbgrader(["release_feedback", "ps1", "--Exchange.root={}".format(exchange), '--course', 'abc101'])
+        unique_key = make_unique_key('abc101', 'ps1', 'p1', 'foo', timestamp)
+        nb_hash = notebook_hash(nb_path, unique_key)
+        assert exists(join(exchange, "abc101", "feedback", "{}.html".format(nb_hash)))
 
     @notwindows
     def test_single_student(self, db, course_dir, exchange):

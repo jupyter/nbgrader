@@ -63,10 +63,44 @@ class ExchangeReleaseFeedback(Exchange, ABCExchangeReleaseFeedback):
             feedback_dir = os.path.split(html_file)[0]
 
             timestamp = open(os.path.join(feedback_dir, 'timestamp.txt')).read()
-            with open(os.path.join(feedback_dir, "submission_secret.txt")) as fh:
-                submission_secret = fh.read()
-
-            checksum = notebook_hash(secret=submission_secret, notebook_id=notebook_id)
+            secret_path = os.path.join(feedback_dir, "submission_secret.txt")
+            if os.path.isfile(secret_path):
+                with open(secret_path) as fh:
+                    submission_secret = fh.read()
+                checksum = notebook_hash(
+                    secret=submission_secret, notebook_id=notebook_id)
+            else:
+                # Submissions made before submission_secret.txt existed
+                # have no secret file. Fall back to the legacy hash that
+                # fetch_feedback already looks for (submitted notebook
+                # content + unique key) instead of failing the whole
+                # release for every student.
+                submitted_nb = os.path.join(
+                    self.coursedir.format_path(
+                        self.coursedir.submitted_directory, student_id,
+                        self.coursedir.assignment_id),
+                    notebook_id + ".ipynb")
+                if not os.path.isfile(submitted_nb):
+                    self.log.error(
+                        "No submission_secret.txt and no submitted "
+                        "notebook at '{}'; skipping feedback for student "
+                        "'{}' on assignment '{}/{}'".format(
+                            submitted_nb, student_id,
+                            self.coursedir.assignment_id, notebook_id))
+                    continue
+                self.log.warning(
+                    "No submission_secret.txt for student '{}' on "
+                    "assignment '{}/{}'; releasing feedback with the "
+                    "legacy notebook hash".format(
+                        student_id, self.coursedir.assignment_id,
+                        notebook_id))
+                unique_key = make_unique_key(
+                    self.coursedir.course_id,
+                    self.coursedir.assignment_id,
+                    notebook_id,
+                    student_id,
+                    timestamp.strip())
+                checksum = notebook_hash(submitted_nb, unique_key)
             dest = os.path.join(self.dest_path, "{}-tmp.html".format(checksum))
 
             self.log.info("Releasing feedback for student '{}' on assignment '{}/{}/{}' ({})".format(
