@@ -228,6 +228,12 @@ class OverwriteCells(NbGraderPreprocessor):
                 self.report_change(grade_id, "points", old_points, new_points)
                 cell.metadata.nbgrader["points"] = old_points
 
+        # The checksum in the submitted cell's metadata is the one computed
+        # for the released version of the cell, after hidden tests were
+        # cleared. Keep it before overwriting it with the database checksum,
+        # which was computed before clearing.
+        released_checksum = cell.metadata.nbgrader.get("checksum", None)
+
         # always update the checksum, just in case
         cell.metadata.nbgrader["checksum"] = source_cell.checksum
 
@@ -236,7 +242,13 @@ class OverwriteCells(NbGraderPreprocessor):
             old_checksum = source_cell.checksum
             new_checksum = utils.compute_checksum(cell)
             if old_checksum != new_checksum:
-                self.report_change(grade_id, "checksum", old_checksum, new_checksum)
+                # A submitted cell whose checksum still matches the released
+                # checksum is untouched: it differs from the database only
+                # because hidden tests were cleared from it. Restore the
+                # source without warning in that expected case, and warn
+                # only when the cell was actually modified.
+                if new_checksum != released_checksum:
+                    self.report_change(grade_id, "checksum", old_checksum, new_checksum)
                 cell.source = source_cell.source
                 # double check the the checksum is correct now
                 if utils.compute_checksum(cell) != source_cell.checksum:
