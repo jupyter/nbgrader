@@ -1519,6 +1519,15 @@ class Gradebook(object):
             kwargs['duedate'] = utils.parse_utc(kwargs['duedate'])
         if 'course_id' not in kwargs:
             kwargs['course_id'] = self.course_id
+        # Assignment.name is unique in the gradebook, so check first and
+        # fail with a clear message instead of a raw UNIQUE-constraint
+        # error from the database. The IntegrityError handling below
+        # remains as a backstop (e.g. a concurrent insert).
+        existing = self.db.query(Assignment) \
+            .filter(Assignment.name == name).first()
+        if existing is not None:
+            raise InvalidEntry(
+                "Assignment '{}' already exists".format(name))
         assignment = Assignment(name=name, **kwargs)
         self.db.add(assignment)
         try:
