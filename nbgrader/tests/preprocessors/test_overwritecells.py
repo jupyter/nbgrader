@@ -218,7 +218,6 @@ class TestOverwriteCells(BaseTestPreprocessor):
         nb, resources = preprocessors[1].preprocess(nb, resources)
         assert 'grade_id' not in cell.metadata.nbgrader
 
-
     def _hidden_test_cell(self, preprocessors, resources):
         """Save a locked grade cell with hidden tests, as generate_assignment
         does, then return it as released to students: hidden tests cleared
