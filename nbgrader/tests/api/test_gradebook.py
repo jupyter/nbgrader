@@ -294,8 +294,12 @@ def test_add_assignment(gradebook):
 
 def test_add_duplicate_assignment(gradebook):
     gradebook.add_assignment('foo')
-    with pytest.raises(InvalidEntry):
+    with pytest.raises(InvalidEntry, match="Assignment 'foo' already exists"):
         gradebook.add_assignment('foo')
+    # the gradebook is still usable after the failed duplicate add
+    assert [a.name for a in gradebook.assignments] == ['foo']
+    gradebook.add_assignment('bar')
+    assert sorted(a.name for a in gradebook.assignments) == ['bar', 'foo']
 
 
 def test_find_assignment(gradebook):
