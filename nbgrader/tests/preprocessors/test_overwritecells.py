@@ -1,3 +1,5 @@
+import logging
+
 import pytest
 
 from nbformat.v4 import new_notebook, new_markdown_cell
@@ -215,6 +217,43 @@ class TestOverwriteCells(BaseTestPreprocessor):
         nb, resources = preprocessors[0].preprocess(nb, resources)
         nb, resources = preprocessors[1].preprocess(nb, resources)
         assert 'grade_id' not in cell.metadata.nbgrader
+
+
+    def _hidden_test_cell(self, preprocessors, resources):
+        """Save a locked grade cell with hidden tests, as generate_assignment
+        does, then return it as released to students: hidden tests cleared
+        and the metadata checksum recomputed for the cleared source."""
+        source = "assert True\n### BEGIN HIDDEN TESTS\nassert 1 == 1\n### END HIDDEN TESTS"
+        cell = create_grade_cell(source, "code", "foo", 1)
+        cell.metadata.nbgrader["locked"] = True
+        cell.metadata.nbgrader["checksum"] = compute_checksum(cell)
+        nb = new_notebook()
+        nb.cells.append(cell)
+        nb, resources = preprocessors[0].preprocess(nb, resources)
+
+        cell.source = "assert True"
+        cell.metadata.nbgrader["checksum"] = compute_checksum(cell)
+        return cell, nb
+
+    def test_no_checksum_warning_for_untouched_hidden_test_cell(
+            self, preprocessors, resources, caplog):
+        """An untouched released cell should not warn about its checksum,
+        but its source should still be restored from the database."""
+        cell, nb = self._hidden_test_cell(preprocessors, resources)
+        with caplog.at_level(logging.WARNING):
+            nb, resources = preprocessors[1].preprocess(nb, resources)
+        assert "checksum" not in caplog.text
+        assert "BEGIN HIDDEN TESTS" in cell.source
+
+    def test_checksum_warning_for_modified_hidden_test_cell(
+            self, preprocessors, resources, caplog):
+        """A released cell modified by the student should still warn."""
+        cell, nb = self._hidden_test_cell(preprocessors, resources)
+        cell.source = "assert False"
+        with caplog.at_level(logging.WARNING):
+            nb, resources = preprocessors[1].preprocess(nb, resources)
+        assert "Attribute 'checksum' for cell foo has changed!" in caplog.text
+        assert "BEGIN HIDDEN TESTS" in cell.source
 
     # Tests for adding missing cells back
     def test_add_missing_cells(self, preprocessors, resources):
