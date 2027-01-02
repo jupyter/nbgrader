@@ -65,6 +65,10 @@ For details on how to configure the API, see :doc:`/configuration/config_options
 
     .. automethod:: assign
 
+    .. automethod:: generate_assignment
+
+    .. automethod:: generate_solution
+
     .. automethod:: release
 
     .. automethod:: unrelease

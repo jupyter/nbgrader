@@ -682,6 +682,21 @@ class TestNbGraderAPI(BaseTestApp):
         result = api.generate_assignment("ps2")
         assert not result["success"]
 
+    def test_generate_solution(self, api, course_dir, db):
+        self._copy_file(join("files", "submitted-unchanged.ipynb"), join(course_dir, "source", "ps1", "p1.ipynb"))
+
+        # the assignment has to exist in the database first
+        result = api.generate_solution("ps1")
+        assert not result["success"]
+        assert not os.path.exists(join(course_dir, "solution", "ps1", "p1.ipynb"))
+
+        result = api.generate_assignment("ps1")
+        assert result["success"]
+
+        result = api.generate_solution("ps1")
+        assert result["success"]
+        assert os.path.exists(join(course_dir, "solution", "ps1", "p1.ipynb"))
+
     @notwindows
     def test_release_deprecated(self, api, course_dir, db, exchange):
         self._copy_file(join("files", "submitted-unchanged.ipynb"), join(course_dir, "source", "ps1", "p1.ipynb"))
