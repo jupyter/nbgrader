@@ -5,7 +5,9 @@ import glob
 from nbgrader.exchange.abc import ExchangeFetchFeedback as ABCExchangeFetchFeedback
 from nbgrader.exchange.default import Exchange
 
-from nbgrader.utils import check_mode, notebook_hash, make_unique_key, get_username
+from nbgrader.utils import (
+    check_mode, notebook_hash, make_unique_key, get_username,
+    feedback_dirname)
 
 
 class ExchangeFetchFeedback(Exchange, ABCExchangeFetchFeedback):
@@ -114,7 +116,7 @@ class ExchangeFetchFeedback(Exchange, ABCExchangeFetchFeedback):
 
     def do_copy(self, src, dest):
         for notebook_id, timestamp, feedbackpath in self.feedback_files:
-            dest_with_timestamp = os.path.join(dest, timestamp)
+            dest_with_timestamp = os.path.join(dest, feedback_dirname(timestamp))
             if not os.path.isdir(dest_with_timestamp):
                 os.makedirs(dest_with_timestamp)
             new_name = notebook_id + '.html'
