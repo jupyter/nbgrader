@@ -418,22 +418,24 @@ class BaseConverter(LoggingConfigurable):
                 self.log.error(msg)
                 raise NbGraderException(msg)
 
-            except SchemaTooOldError:
+            except SchemaTooOldError as e:
                 _handle_failure(gd)
                 msg = (
                     "One or more notebooks in the assignment use an old version \n"
                     "of the nbgrader metadata format. Please **back up your class files \n"
                     "directory** and then update the metadata using:\n\nnbgrader update .\n"
+                    "\nDetails: {}".format(e)
                 )
                 self.log.error(msg)
                 raise NbGraderException(msg)
 
-            except SchemaTooNewError:
+            except SchemaTooNewError as e:
                 _handle_failure(gd)
                 msg = (
                     "One or more notebooks in the assignment use an newer version \n"
                     "of the nbgrader metadata format. Please update your version of \n"
                     "nbgrader to the latest version to be able to use this notebook.\n"
+                    "\nDetails: {}".format(e)
                 )
                 self.log.error(msg)
                 raise NbGraderException(msg)
