@@ -224,6 +224,22 @@ def as_timezone(ts, timezone):
         return ts
 
 
+def feedback_dirname(timestamp: str) -> str:
+    """Returns the directory name used for fetched feedback.
+
+    The submission timestamp (by default ``%Y-%m-%d %H:%M:%S.%f %Z``)
+    contains colons, which some tools cannot handle in a path:
+    jupyter-fs reads a colon as a drive separator, and Windows forbids
+    it in file names altogether. A timezone name such as
+    ``America/Los_Angeles`` would even split the name into nested
+    directories. Replace those characters so the feedback for one
+    submission always lands in a single, portable directory. The
+    timestamp itself is unchanged everywhere else (cache directory
+    names, timestamp.txt, feedback hashes).
+    """
+    return timestamp.replace(":", "-").replace("/", "-").replace("\\", "-")
+
+
 def check_mode(path, read=False, write=False, execute=False):
     """Can the current user can rwx the path."""
     mode = 0

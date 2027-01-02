@@ -2,7 +2,7 @@ import os
 import sys
 from os.path import join, exists, isfile
 
-from ...utils import remove, notebook_hash
+from ...utils import remove, notebook_hash, feedback_dirname
 from .. import run_nbgrader
 from .base import BaseTestApp
 from .conftest import notwindows
@@ -88,6 +88,10 @@ class TestNbGraderFetchFeedback(BaseTestApp):
         assert os.path.isdir(join("ps1", "feedback"))
         username = os.environ["USER"]
         timestamp = open(join(course_dir, "submitted", username, "ps1", "timestamp.txt")).read()
-        assert os.path.isdir(join("ps1", "feedback", timestamp))
-        assert os.path.isfile(join("ps1", "feedback", timestamp, 'p1.html'))
-        assert os.path.isfile(join("ps1", "feedback", timestamp, 'p1.html'))
+        # The fetched feedback directory must not contain the colons from
+        # the timestamp, which break tools such as jupyter-fs.
+        assert ":" in timestamp
+        assert ":" not in feedback_dirname(timestamp)
+        assert os.path.isdir(join("ps1", "feedback", feedback_dirname(timestamp)))
+        assert os.path.isfile(join("ps1", "feedback", feedback_dirname(timestamp), 'p1.html'))
+        assert not os.path.exists(join("ps1", "feedback", timestamp))

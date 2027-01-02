@@ -8,7 +8,7 @@ from datetime import datetime
 
 from ...apps.api import NbGraderAPI
 from ...coursedir import CourseDirectory
-from ...utils import rmtree, get_username, parse_utc
+from ...utils import rmtree, get_username, parse_utc, feedback_dirname
 from .. import run_nbgrader
 from .base import BaseTestApp
 from .conftest import notwindows, windows
@@ -834,7 +834,7 @@ class TestNbGraderAPI(BaseTestApp):
         result = api.fetch_feedback("ps1", "foo")
         assert result["success"]
         assert os.path.isdir(join("ps1", "feedback"))
-        assert os.path.exists(join("ps1", "feedback", timestamp, "p1.html"))
+        assert os.path.exists(join("ps1", "feedback", feedback_dirname(timestamp), "p1.html"))
         # add another assignment
         self._copy_file(join("files", "submitted-unchanged.ipynb"), join(course_dir, "source", "ps2", "p2.ipynb"))
         api.generate_assignment("ps2")
@@ -851,4 +851,4 @@ class TestNbGraderAPI(BaseTestApp):
         api.release_feedback("ps2", "foo")
         result = api.fetch_feedback("ps2", "foo")
         assert result["success"]
-        assert os.path.exists(join("ps2", "feedback", timestamp, "p2.html"))
+        assert os.path.exists(join("ps2", "feedback", feedback_dirname(timestamp), "p2.html"))

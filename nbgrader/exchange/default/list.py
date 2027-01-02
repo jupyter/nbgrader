@@ -5,7 +5,7 @@ import re
 import hashlib
 
 from nbgrader.exchange.abc import ExchangeList as ABCExchangeList
-from nbgrader.utils import notebook_hash, make_unique_key
+from nbgrader.utils import notebook_hash, make_unique_key, feedback_dirname
 from .exchange import Exchange
 
 
@@ -117,10 +117,20 @@ class ExchangeList(ABCExchangeList, Exchange):
                 nb_info['feedback_updated'] = False
 
                 # Check whether feedback has been fetched already.
+                # Feedback fetched before the directory name was made
+                # colon-free still lives under the raw timestamp, so
+                # fall back to that location.
                 local_feedback_dir = os.path.join(
-                    assignment_dir, 'feedback', info['timestamp'])
+                    assignment_dir, 'feedback',
+                    feedback_dirname(info['timestamp']))
                 local_feedback_path = os.path.join(
                     local_feedback_dir, '{0}.html'.format(nb_info['notebook_id']))
+                if not os.path.isfile(local_feedback_path):
+                    legacy_feedback_path = os.path.join(
+                        assignment_dir, 'feedback', info['timestamp'],
+                        '{0}.html'.format(nb_info['notebook_id']))
+                    if os.path.isfile(legacy_feedback_path):
+                        local_feedback_path = legacy_feedback_path
                 has_local_feedback = os.path.isfile(local_feedback_path)
                 if has_local_feedback:
                     local_feedback_checksum = _checksum(local_feedback_path)
@@ -185,13 +195,17 @@ class ExchangeList(ABCExchangeList, Exchange):
                 info['has_exchange_feedback'] = has_exchange_feedback
                 info['feedback_updated'] = feedback_updated
                 if has_local_feedback:
+                    # Point at the directory the feedback was actually
+                    # found in, which may be the legacy colon name.
+                    feedback_dir = os.path.basename(os.path.dirname(
+                        info['notebooks'][0]['local_feedback_path']))
                     full_path_assignment_dir = os.path.abspath(assignment_dir)
                     if os.path.exists(full_path_assignment_dir):
                         info['local_feedback_path'] = os.path.join(
-                            full_path_assignment_dir, 'feedback', info['timestamp'])
+                            full_path_assignment_dir, 'feedback', feedback_dir)
                     else:
                         info['local_feedback_path'] = os.path.join(
-                            assignment_dir, 'feedback', info['timestamp'])
+                            assignment_dir, 'feedback', feedback_dir)
                 else:
                     info['local_feedback_path'] = None
 
