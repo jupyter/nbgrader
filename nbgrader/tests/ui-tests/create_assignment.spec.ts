@@ -298,6 +298,49 @@ test("task cell", async ({ page, tmpPath }) => {
 });
 
 /*
+ * Task cells are only valid for markdown cells, so the option must not be
+ * offered for code cells (see #1256).
+ */
+test("task option only offered for markdown cells", async ({ page, tmpPath }) => {
+  const optionValues = async () => {
+    return await page
+      .locator(".nbgrader-NotebookWidget select")
+      .nth(0)
+      .evaluate((select) =>
+        Array.from((select as HTMLSelectElement).options).map(
+          (option) => option.value
+        )
+      );
+  };
+
+  // blank.ipynb starts with a code cell.
+  if (isNotebook) {
+    await page.goto(`notebooks/${tmpPath}/blank.ipynb`);
+  } else {
+    await page.notebook.open("blank.ipynb");
+    await page.notebook.activate("blank.ipynb");
+  }
+  await activateToolbar(page);
+  expect(await optionValues()).not.toContain("task");
+  expect(await optionValues()).toContain("solution");
+
+  if (!isNotebook) {
+    await page.notebook.close();
+  }
+
+  // task.ipynb starts with a markdown cell.
+  if (isNotebook) {
+    await page.goto(`notebooks/${tmpPath}/task.ipynb`);
+  } else {
+    await page.notebook.open("task.ipynb");
+    await page.notebook.activate("task.ipynb");
+  }
+  await activateToolbar(page);
+  expect(await optionValues()).toContain("task");
+  expect(await optionValues()).not.toContain("solution");
+});
+
+/*
  * Test manipulating a solution graded cell
  */
 test("solution cell", async ({ page, tmpPath }) => {

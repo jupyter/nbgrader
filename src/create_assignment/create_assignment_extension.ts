@@ -467,6 +467,11 @@ class CellWidget extends Panel {
       options.delete('solution');
       options.delete('tests');
     }
+    if (this.cellModel.type !== 'markdown') {
+      // Task cells are only valid for markdown cells; the metadata
+      // validator rejects them on code and raw cells.
+      options.delete('task');
+    }
     const fragment = document.createDocumentFragment();
     for (const optionEntry of options.entries()) {
       const option = document.createElement('option');
