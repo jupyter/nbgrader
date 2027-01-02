@@ -96,6 +96,11 @@ class Validator(LoggingConfigurable):
 
     stream = sys.stdout
 
+    # Name of the error output the Execute preprocessor records when a cell
+    # times out. Updated in _preprocess from the configured
+    # Execute.error_on_timeout, which users may customise.
+    _timeout_ename = "CellTimeoutError"
+
     def _indent(self, val: str) -> str:
         lines = val.split("\n")
         new_lines = []
@@ -241,9 +246,27 @@ class Validator(LoggingConfigurable):
 
         return changed
 
+    def _cell_timed_out(self, cell: NotebookNode) -> bool:
+        if cell.cell_type != "code":
+            return False
+        return any(
+            output.output_type == "error"
+            and output.get("ename") == self._timeout_ename
+            for output in cell.outputs
+        )
+
     def _get_failed_cells(self, nb: NotebookNode) -> typing.List[NotebookNode]:
         failed = []
         for cell in nb.cells:
+            # A cell that timed out fails validation even if it is not a
+            # grade cell: execution was interrupted, so any test that
+            # happened to pass afterwards cannot be trusted. Without this,
+            # an infinite loop in a solution cell followed by an unrelated
+            # passing test validated as a success.
+            if self._cell_timed_out(cell):
+                failed.append(cell)
+                continue
+
             if not (self.validate_all or utils.is_grade(cell) or utils.is_locked(cell)):
                 continue
 
@@ -288,6 +311,10 @@ class Validator(LoggingConfigurable):
             for preprocessor in self.preprocessors:
                 # Let configuration be handled by traitlets
                 pp = preprocessor(parent=self)
+                error_on_timeout = getattr(pp, "error_on_timeout", None)
+                if error_on_timeout:
+                    self._timeout_ename = error_on_timeout.get(
+                        "ename", self._timeout_ename)
                 nb, resources = pp.preprocess(nb, resources)
         return nb
 
@@ -313,6 +340,7 @@ class Validator(LoggingConfigurable):
         changed = self._get_changed_cells(nb)
         passed = self._get_passed_cells(nb)
         failed = self._get_failed_cells(nb)
+        timed_out = any(self._cell_timed_out(cell) for cell in failed)
 
         results = {}
 
@@ -321,7 +349,7 @@ class Validator(LoggingConfigurable):
                 "source": cell.source.strip()
             } for cell in changed]
 
-        elif self.invert:
+        elif self.invert and not timed_out:
             if len(passed) > 0:
                 results['passed'] = [{
                     "source": cell.source.strip()
@@ -354,7 +382,7 @@ class Validator(LoggingConfigurable):
             for cell in changed:
                 self._print_changed(cell['source'])
 
-        elif self.invert:
+        elif self.invert and len(failed) == 0:
             self._print_num_passed(len(passed))
             for cell in passed:
                 self._print_pass(cell['source'])

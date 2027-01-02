@@ -3,11 +3,14 @@ import io
 import os
 
 from textwrap import dedent
-from nbformat.v4 import new_output
+from nbformat.v4 import new_output, new_notebook
+import nbformat
+from traitlets.config import Config
 
 from ..validator import Validator
 from . import (
-    create_code_cell, create_text_cell)
+    create_code_cell, create_text_cell, create_grade_cell,
+    create_solution_cell)
 from io import StringIO
 from nbgrader.validator import Validator
 
@@ -611,3 +614,62 @@ class TestValidator(object):
         assert list(output.keys()) == ["type_changed"]
         assert len(output["type_changed"]) == 1
         assert output["type_changed"][0]["source"] == "assert a == 1"
+
+    def _timeout_output(self, ename="CellTimeoutError"):
+        return new_output(
+            "error",
+            ename=ename,
+            evalue="",
+            traceback=["{}: No reply from kernel before timeout".format(ename)]
+        )
+
+    def test_timed_out_solution_cell_fails(self, validator):
+        """A timeout in a solution cell fails even if the tests pass."""
+        solution = create_solution_cell("while True:\n    pass", "code", "sol")
+        solution.outputs.append(self._timeout_output())
+        grade = create_grade_cell("assert True", "code", "test", 1)
+        nb = new_notebook(cells=[solution, grade])
+        failed = validator._get_failed_cells(nb)
+        assert failed == [solution]
+
+    def test_timed_out_solution_cell_custom_ename(self, validator):
+        """The configured Execute.error_on_timeout name is honoured."""
+        validator._timeout_ename = "CustomError"
+        solution = create_solution_cell("while True:\n    pass", "code", "sol")
+        solution.outputs.append(self._timeout_output("CustomError"))
+        nb = new_notebook(cells=[solution])
+        assert validator._get_failed_cells(nb) == [solution]
+
+    def test_other_error_in_solution_cell_not_failed(self, validator):
+        """Only timeouts get this treatment, not every solution error."""
+        solution = create_solution_cell("raise ValueError", "code", "sol")
+        solution.outputs.append(self._timeout_output("ValueError"))
+        grade = create_grade_cell("assert True", "code", "test", 1)
+        nb = new_notebook(cells=[solution, grade])
+        assert validator._get_failed_cells(nb) == []
+
+    def test_validate_infinite_loop_solution(self, tmp_path):
+        """End to end: an infinite loop must not validate as a success."""
+        solution = create_solution_cell("while True:\n    pass", "code", "sol")
+        grade = create_grade_cell("assert True", "code", "test", 1)
+        nb = new_notebook(
+            cells=[solution, grade],
+            metadata={
+                "kernelspec": {
+                    "display_name": "Python 3",
+                    "language": "python",
+                    "name": "python3",
+                },
+                "language_info": {"name": "python"},
+            },
+        )
+        filename = str(tmp_path / "timeout.ipynb")
+        with open(filename, "w") as fh:
+            nbformat.write(nb, fh)
+        config = Config()
+        config.Execute.timeout = 3
+        output = Validator(config=config).validate(filename)
+        assert list(output.keys()) == ["failed"]
+        assert len(output["failed"]) == 1
+        assert "while True" in output["failed"][0]["source"]
+        assert "CellTimeoutError" in output["failed"][0]["raw_error"]
