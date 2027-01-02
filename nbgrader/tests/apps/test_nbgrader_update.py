@@ -1,3 +1,4 @@
+import json
 from os.path import join
 
 from .. import run_nbgrader
@@ -62,6 +63,40 @@ class TestNbGraderUpdate(BaseTestApp):
         self._copy_file(join("files", "too-new.ipynb"), "p1.ipynb")
         run_nbgrader(["update", "p1.ipynb", "--UpdateApp.validate=False"])
         run_nbgrader(["validate", "p1.ipynb"], retcode=1)
+
+    def _schema_versions(self, filename):
+        with open(filename) as fh:
+            nb = json.load(fh)
+        return [
+            cell["metadata"]["nbgrader"].get("schema_version")
+            for cell in nb["cells"]
+            if "nbgrader" in cell.get("metadata", {})
+        ]
+
+    def test_continue_on_error(self):
+        """With --continue-on-error, later notebooks are still updated."""
+        # sorted order: the invalid notebook comes first
+        self._copy_file(join("files", "test-v0-invalid.ipynb"), "a-invalid.ipynb")
+        self._copy_file(join("files", "test-v0.ipynb"), "b-valid.ipynb")
+        self._copy_file(join("files", "too-new.ipynb"), "c-too-new.ipynb")
+
+        # still exits with an error, but b-valid.ipynb was updated
+        run_nbgrader(
+            ["update", ".", "--continue-on-error"], retcode=1)
+        assert self._schema_versions("b-valid.ipynb")
+        assert all(
+            version is not None
+            for version in self._schema_versions("b-valid.ipynb"))
+
+    def test_bails_on_error_by_default(self):
+        """Without the flag, the first failure stops the update."""
+        self._copy_file(join("files", "test-v0-invalid.ipynb"), "a-invalid.ipynb")
+        self._copy_file(join("files", "test-v0.ipynb"), "b-valid.ipynb")
+
+        run_nbgrader(["update", "."], retcode=1)
+        assert all(
+            version is None
+            for version in self._schema_versions("b-valid.ipynb"))
 
     def test_update_assign(self, db, course_dir):
         run_nbgrader(["db", "assignment", "add", "ps1", "--db", db])
