@@ -917,6 +917,34 @@ class NbGraderAPI(LoggingConfigurable):
             app.create_assignment = create
             return capture_log(app)
 
+    def generate_solution(self, assignment_id, force=True):
+        """Run ``nbgrader generate_solution`` for a particular assignment.
+
+        Arguments
+        ---------
+        assignment_id: string
+            The name of the assignment. The assignment must already exist
+            in the database, e.g. because ``generate_assignment`` has been
+            run for it.
+        force: bool
+            Whether to force creating the solution version, even if it
+            already exists.
+
+        Returns
+        -------
+        result: dict
+            A dictionary with the following keys (error and log may or may not be present):
+
+            - success (bool): whether or not the operation completed successfully
+            - error (string): formatted traceback
+            - log (string): captured log output
+
+        """
+        with temp_attrs(self.coursedir, assignment_id=assignment_id):
+            app = GenerateSolution(coursedir=self.coursedir, parent=self)
+            app.force = force
+            return capture_log(app)
+
     def unrelease(self, assignment_id):
         """Run ``nbgrader list --remove`` for a particular assignment.
 
