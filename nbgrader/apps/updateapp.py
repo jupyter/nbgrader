@@ -6,7 +6,7 @@ import traceback
 from nbformat import current_nbformat, read as orig_read, write as orig_write
 from traitlets import Bool
 
-from .baseapp import NbGrader
+from .baseapp import NbGrader, nbgrader_flags
 from ..nbgraderformat import MetadataValidator, write, ValidationError, SchemaTooNewError
 from ..utils import find_all_notebooks
 
@@ -14,6 +14,14 @@ aliases = {
     'log-level': 'Application.log_level',
 }
 flags = {}
+flags.update(nbgrader_flags)
+flags.update({
+    'continue-on-error': (
+        {'UpdateApp': {'continue_on_error': True}},
+        "Keep updating the remaining notebooks when one fails, "
+        "and report all failures at the end."
+    ),
+})
 
 
 class UpdateApp(NbGrader):
@@ -25,6 +33,15 @@ class UpdateApp(NbGrader):
     flags = flags
 
     validate = Bool(True, help="whether to validate metadata after updating it").tag(config=True)
+
+    continue_on_error = Bool(
+        False,
+        help=(
+            "whether to keep updating the remaining notebooks when one "
+            "fails; all failures are reported at the end and the command "
+            "still exits with an error"
+        ),
+    ).tag(config=True)
 
     examples = """
         nbgrader stores metadata in the JSON source of the notebooks. Previously,
@@ -72,23 +89,44 @@ class UpdateApp(NbGrader):
                 notebooks.add(name)
 
         notebooks = sorted(list(notebooks))
+        failures = []
         for notebook in notebooks:
             self.log.info("Updating metadata for notebook: {}".format(notebook))
-            nb = orig_read(notebook, current_nbformat)
-            nb = MetadataValidator().upgrade_notebook_metadata(nb)
-            if self.validate:
-                try:
+            try:
+                nb = orig_read(notebook, current_nbformat)
+                nb = MetadataValidator().upgrade_notebook_metadata(nb)
+                if self.validate:
                     write(nb, notebook)
-                except ValidationError:
-                    self.log.error(traceback.format_exc())
-                    self.fail("Notebook '{}' failed to validate, metadata is corrupted".format(notebook))
-                except SchemaTooNewError:
-                    self.log.error(traceback.format_exc())
-                    self.fail((
-                        "The notebook '{}' uses a newer version "
-                        "of the nbgrader metadata format. Please update your version of "
-                        "nbgrader to the latest version to be able to use this notebook."
-                    ).format(notebook))
-            else:
-                orig_write(nb, notebook)
+                else:
+                    orig_write(nb, notebook)
+            except ValidationError:
+                self.log.error(traceback.format_exc())
+                msg = "Notebook '{}' failed to validate, metadata is corrupted".format(notebook)
+                if not self.continue_on_error:
+                    self.fail(msg)
+                failures.append(msg)
+            except SchemaTooNewError:
+                self.log.error(traceback.format_exc())
+                msg = (
+                    "The notebook '{}' uses a newer version "
+                    "of the nbgrader metadata format. Please update your version of "
+                    "nbgrader to the latest version to be able to use this notebook."
+                ).format(notebook)
+                if not self.continue_on_error:
+                    self.fail(msg)
+                failures.append(msg)
+            except Exception:
+                # e.g. a notebook that cannot even be read. Without
+                # --continue-on-error this propagates as before.
+                if not self.continue_on_error:
+                    raise
+                self.log.error(traceback.format_exc())
+                failures.append(
+                    "Notebook '{}' could not be updated".format(notebook))
+
+        if failures:
+            self.fail(
+                "Failed to update {} of {} notebook(s):\n{}".format(
+                    len(failures), len(notebooks),
+                    "\n".join("- {}".format(msg) for msg in failures)))
 
