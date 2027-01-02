@@ -10,9 +10,16 @@ test locally first.
 
 Testing labextensions
 ---------------------
-Labextensions tests use `playwright <https://playwright.dev/>`_, which must be initialize first::
+Labextensions tests use `playwright <https://playwright.dev/>`_ with a
+headless Chromium browser. No Firefox, Selenium, or ``geckodriver``
+installation is needed: Playwright downloads the matching browser build.
+Install it from the root of the repository with::
 
-    npx playwright install
+    npx playwright install chromium --only-shell
+
+See :ref:`installing-firefox-headless-webdriver` in the developer
+installation guide for platform notes (including the extra system libraries
+needed on some Linux systems) and how to verify the setup.
 
 Running the full test suite
 ---------------------------
@@ -42,7 +49,7 @@ To run a selective group of tests you can use one of the following commands:
 +------------------------------------------------+------------------------------------+
 
 Using pytest to run a single test module
------------------------------------------
+----------------------------------------
 If you want to choose an even more specific subset of tests, you should run
 ``pytest`` directly. For example, to run only the tests for
 ``nbgrader generate_assignment``::
