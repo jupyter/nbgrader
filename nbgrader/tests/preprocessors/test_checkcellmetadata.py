@@ -4,7 +4,7 @@ import os
 from ...preprocessors import CheckCellMetadata
 from .base import BaseTestPreprocessor
 from .. import create_grade_cell, create_solution_cell
-from nbformat.v4 import new_notebook
+from nbformat.v4 import new_markdown_cell, new_notebook
 from ...nbgraderformat import ValidationError
 
 @pytest.fixture
@@ -17,8 +17,30 @@ class TestCheckCellMetadata(BaseTestPreprocessor):
     def test_duplicate_grade_ids(self, preprocessor):
         """Check that an error is raised when there are duplicate grade ids"""
         nb = self._read_nb(os.path.join("files", "duplicate-grade-ids.ipynb"), validate=False)
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError, match="Duplicate grade id: id1"):
             preprocessor.preprocess(nb, {})
+
+    def test_validation_error_keeps_specific_reason(self, preprocessor):
+        """The raised error must say what failed, not only that metadata
+        may be corrupted (see #1933)."""
+        cell = new_markdown_cell(
+            metadata=dict(
+                nbgrader=dict(
+                    grade_id="my_id",
+                    grade=False,
+                    solution=False,
+                    locked=True,
+                    schema_version=3,
+                )
+            )
+        )
+        duplicate = new_markdown_cell(metadata=dict(cell.metadata))
+        nb = new_notebook(cells=[cell, duplicate])
+        with pytest.raises(ValidationError, match="Duplicate grade id: my_id") as excinfo:
+            preprocessor.preprocess(nb, {})
+        # The original validator error is chained, not discarded.
+        assert excinfo.value.__cause__ is not None
+        assert "Duplicate grade id: my_id" in str(excinfo.value.__cause__)
 
     def test_blank_grade_id(self, preprocessor):
         """Check that an error is raised when the grade id is blank"""
